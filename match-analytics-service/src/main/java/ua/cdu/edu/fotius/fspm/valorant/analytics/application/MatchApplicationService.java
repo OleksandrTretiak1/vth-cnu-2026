@@ -38,6 +38,8 @@ public class MatchApplicationService {
 
     public Match submitMatch(String rosterId, String mapName, boolean isWin, int roundMargin,
                              PlayerPerformance performance, String token) {
+        Match.validateInputs(rosterId, mapName, roundMargin, performance);
+
         verifyRosterIsLocked(rosterId, token);
 
         var rankRes = rankClient.calculateRating(new RankCalculatorClient.RankCalculationRequest(
@@ -48,18 +50,18 @@ public class MatchApplicationService {
 
         archiveRoster(rosterId, token);
 
-        Match match = new Match(
-            UUID.randomUUID().toString(),
-            rosterId,
-            mapName,
-            isWin,
-            roundMargin,
-            performance,
-            rankRes.deltaRR(),
-            rankRes.tierStatus()
-        );
-
+        Match match;
         try {
+            match = new Match(
+                UUID.randomUUID().toString(),
+                rosterId,
+                mapName,
+                isWin,
+                roundMargin,
+                performance,
+                rankRes.deltaRR(),
+                rankRes.tierStatus()
+            );
             matchRepository.save(match);
         } catch (Exception e) {
             compensateUnarchive(rosterId, token);

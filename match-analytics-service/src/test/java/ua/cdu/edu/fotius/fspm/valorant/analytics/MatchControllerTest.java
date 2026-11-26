@@ -190,4 +190,19 @@ class MatchControllerTest {
         assertEquals(HttpStatus.OK, res.getStatus());
         assertNotNull(res.body());
     }
+
+    @Test
+    @DisplayName("GIVEN invalid domain input (blank mapName) WHEN match submitted THEN fails fast with 400 without archiving roster")
+    void testMatchSubmissionInvalidDomainInputReturns400WithoutArchiving() {
+        Mockito.clearInvocations(rosterServiceClient, rankCalculatorClient);
+        var reqPayload = new MatchController.MatchSubmissionRequest("r-101", "p-001", "", true, 5, 22, 12, 5, 310,
+                false);
+        var req = HttpRequest.POST("/api/v1/matches/submit", reqPayload)
+            .header("Authorization", "Bearer jwt-token-for-ProGamer#EUW");
+        var ex = assertThrows(HttpClientResponseException.class,
+                () -> client.toBlocking().exchange(req, MatchController.MatchSubmissionResponse.class));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        Mockito.verifyNoInteractions(rosterServiceClient, rankCalculatorClient);
+    }
 }

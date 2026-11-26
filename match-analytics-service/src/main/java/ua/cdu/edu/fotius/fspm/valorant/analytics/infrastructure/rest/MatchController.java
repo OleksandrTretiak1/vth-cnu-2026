@@ -6,10 +6,12 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Error;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.Header;
 import io.micronaut.http.annotation.Post;
@@ -37,6 +39,7 @@ public class MatchController {
     @Serdeable public record MatchSubmissionRequest(String rosterId, String playerId, String mapName, boolean isWin, int roundMargin, int kills, int deaths, int assists, int combatScore, boolean isAfk) {}
     @Serdeable public record MatchSubmissionResponse(String matchId, int deltaRR, String tierStatus) {}
     @Serdeable public record MatchHistoryItemDto(String matchId, String mapName, String result, int deltaRR, String tierStatus) {}
+    @Serdeable public record ErrorDto(String code, String message) {}
 
     @ExecuteOn(TaskExecutors.BLOCKING)
     @Post("/submit")
@@ -87,5 +90,11 @@ public class MatchController {
             .toList();
         log.info("GET /matches/history/{} - {} matches found", playerId, history.size());
         return HttpResponse.ok(history);
+    }
+
+    @Error(exception = IllegalArgumentException.class)
+    public HttpResponse<ErrorDto> handleValidationError(HttpRequest<?> request, IllegalArgumentException ex) {
+        log.warn("Domain validation failed: {}", ex.getMessage());
+        return HttpResponse.badRequest(new ErrorDto("VALIDATION_ERROR", ex.getMessage()));
     }
 }

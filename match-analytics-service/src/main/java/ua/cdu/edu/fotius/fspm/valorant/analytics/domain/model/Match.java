@@ -14,12 +14,7 @@ public class Match {
 
     public Match(String id, String rosterId, String mapName, boolean isWin, int roundMargin,
                  PlayerPerformance performance, int deltaRR, String tierStatus) {
-        if (rosterId == null || rosterId.isBlank()) {
-            throw new IllegalArgumentException("Roster ID must not be blank");
-        }
-        if (mapName == null || mapName.isBlank()) {
-            throw new IllegalArgumentException("Map name must not be blank");
-        }
+        validateInputs(rosterId, mapName, roundMargin, performance);
         this.id = (id == null || id.isBlank()) ? UUID.randomUUID().toString() : id;
         this.rosterId = rosterId;
         this.mapName = mapName;
@@ -28,6 +23,21 @@ public class Match {
         this.performance = performance;
         this.deltaRR = deltaRR;
         this.tierStatus = tierStatus;
+    }
+
+    public static void validateInputs(String rosterId, String mapName, int roundMargin, PlayerPerformance performance) {
+        if (rosterId == null || rosterId.isBlank()) {
+            throw new IllegalArgumentException("Roster ID must not be blank");
+        }
+        if (mapName == null || mapName.isBlank()) {
+            throw new IllegalArgumentException("Map name must not be blank");
+        }
+        if (roundMargin < 1 || roundMargin > 13) {
+            throw new IllegalArgumentException("Round margin must be between 1 and 13");
+        }
+        if (performance == null) {
+            throw new IllegalArgumentException("Player performance must not be null");
+        }
     }
 
     public String getId() { return id; }
