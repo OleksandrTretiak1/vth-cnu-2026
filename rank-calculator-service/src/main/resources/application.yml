@@ -3,3 +3,5 @@ micronaut:
     name: rank-calculator-service
   server:
     port: ${PORT:8082}
+    cors:
+      enabled: true

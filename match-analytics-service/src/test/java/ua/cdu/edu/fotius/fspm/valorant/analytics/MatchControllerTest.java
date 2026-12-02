@@ -2,6 +2,7 @@ package ua.cdu.edu.fotius.fspm.valorant.analytics;
 
 import ua.cdu.edu.fotius.fspm.valorant.analytics.infrastructure.client.RankCalculatorClient;
 import ua.cdu.edu.fotius.fspm.valorant.analytics.infrastructure.client.RosterServiceClient;
+import ua.cdu.edu.fotius.fspm.valorant.analytics.infrastructure.rest.HealthController;
 import ua.cdu.edu.fotius.fspm.valorant.analytics.infrastructure.rest.MatchController;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
@@ -189,5 +190,32 @@ class MatchControllerTest {
 
         assertEquals(HttpStatus.OK, res.getStatus());
         assertNotNull(res.body());
+    }
+
+    @Test
+    @DisplayName("GIVEN GET /api/v1/health WHEN database is reachable THEN returns 200 OK with status UP")
+    void testHealthEndpointReturns200() {
+        var req = HttpRequest.GET("/api/v1/health");
+        var res = client.toBlocking().exchange(req, HealthController.HealthResponse.class);
+
+        assertEquals(HttpStatus.OK, res.getStatus());
+        assertNotNull(res.body());
+        assertEquals("UP", res.body().status());
+        assertEquals("match-analytics-service", res.body().service());
+        assertEquals("UP", res.body().database());
+    }
+
+    @Test
+    @DisplayName("GIVEN broken database connection WHEN HealthController.health called THEN returns 503 Service Unavailable")
+    void testHealthReturns503WhenDbDown() {
+        var brokenJdbi = org.jdbi.v3.core.Jdbi.create("jdbc:postgresql://localhost:1/unreachable_db?connectTimeout=1");
+        var controller = new HealthController(brokenJdbi);
+
+        var res = controller.health();
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, res.getStatus());
+        assertNotNull(res.body());
+        assertEquals("DOWN", res.body().status());
+        assertEquals("match-analytics-service", res.body().service());
+        assertEquals("DOWN", res.body().database());
     }
 }

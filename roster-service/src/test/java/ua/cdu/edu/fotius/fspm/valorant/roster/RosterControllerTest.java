@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import ua.cdu.edu.fotius.fspm.valorant.roster.infrastructure.rest.HealthController;
 import ua.cdu.edu.fotius.fspm.valorant.roster.infrastructure.rest.RosterController;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -547,6 +548,38 @@ class RosterControllerTest {
             var ex = executeTransferExpectingError(token, TEST_ROSTER_ID, "p-001", "p-002");
             var dto = assertStandardErrorDto(ex, HttpStatus.CONFLICT, "ROSTER_NOT_IN_DRAFT");
             assertTrue(dto.message().contains("ARCHIVED"), "Expected message to mention ARCHIVED, got: " + dto.message());
+        }
+    }
+
+    @Nested
+    @DisplayName("GIVEN Observability GET /api/v1/health")
+    class HealthEndpointTests {
+
+        @Test
+        @DisplayName("WHEN GET /api/v1/health without JWT token THEN returns 200 OK with database UP")
+        void testPublicHealthEndpointReturns200() {
+            var req = HttpRequest.GET("/api/v1/health");
+            var res = client.toBlocking().exchange(req, HealthController.HealthResponse.class);
+
+            assertEquals(HttpStatus.OK, res.getStatus());
+            assertNotNull(res.body());
+            assertEquals("UP", res.body().status());
+            assertEquals("roster-service", res.body().service());
+            assertEquals("UP", res.body().database());
+        }
+
+        @Test
+        @DisplayName("WHEN database connection is broken THEN HealthController returns 503 Service Unavailable")
+        void testHealthControllerReturns503WhenDbFails() {
+            Jdbi brokenJdbi = Jdbi.create("jdbc:postgresql://localhost:1/unreachable_db?connectTimeout=1");
+            var controller = new HealthController(brokenJdbi);
+
+            var res = controller.health();
+            assertEquals(HttpStatus.SERVICE_UNAVAILABLE, res.getStatus());
+            assertNotNull(res.body());
+            assertEquals("DOWN", res.body().status());
+            assertEquals("roster-service", res.body().service());
+            assertEquals("DOWN", res.body().database());
         }
     }
 }

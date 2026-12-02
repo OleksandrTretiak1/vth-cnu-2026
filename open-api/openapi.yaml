@@ -13,6 +13,25 @@ servers:
     description: Rank Calculator Service (Stateless Internal Engine)
 
 paths:
+  /api/v1/health:
+    get:
+      summary: Public readiness & liveness health check
+      description: Public endpoint (no Bearer token required). Verifies PostgreSQL connectivity (`SELECT 1`) on stateful services (`roster-service`, `match-analytics-service`) and returns stateless `UP` status on `rank-calculator-service`.
+      tags: [Observability]
+      responses:
+        '200':
+          description: Service (and database, if applicable) is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Service unavailable — database connectivity check failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
   /api/v1/auth/login:
     post:
       summary: Authenticate player and issue JWT token
@@ -315,6 +334,22 @@ components:
       bearerFormat: JWT
 
   schemas:
+    HealthResponse:
+      type: object
+      required: [status, service, database]
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN]
+          example: UP
+        service:
+          type: string
+          example: roster-service
+        database:
+          type: string
+          enum: [UP, DOWN, NONE]
+          example: UP
+
     LoginRequest:
       type: object
       required: [playerTag, pin]

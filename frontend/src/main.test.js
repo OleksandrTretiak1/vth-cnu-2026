@@ -330,3 +330,24 @@ describe('Captain Transfer HATEOAS & API Handling (PUT /api/v1/rosters/{id}/capt
         }
     });
 });
+
+describe('Observability prewarmCloudServices (/api/v1/health)', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+    });
+
+    it('WHEN prewarmCloudServices called with live URLs THEN pings /api/v1/health on roster and analytics services', async () => {
+        vi.resetModules();
+        vi.stubEnv('VITE_ROSTER_SERVICE_URL', 'https://roster-svc.run.app');
+        vi.stubEnv('VITE_ANALYTICS_SERVICE_URL', 'https://analytics-svc.run.app');
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, status: 200 });
+
+        const liveModule = await import('./main.js');
+        liveModule.prewarmCloudServices();
+
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        expect(fetchSpy.mock.calls[0][0]).toBe('https://roster-svc.run.app/api/v1/health');
+        expect(fetchSpy.mock.calls[1][0]).toBe('https://analytics-svc.run.app/api/v1/health');
+    });
+});
