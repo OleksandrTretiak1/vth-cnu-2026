@@ -85,18 +85,25 @@ function mockServerLinks(roster) {
     const id = roster.id;
     const links = { self: { href: `/api/v1/rosters/${id}`, method: 'GET' } };
     const members = roster.members || [];
+    const isCaptain = !roster.captainId || roster.captainId === CURRENT_USER_ID;
     if (roster.status === 'DRAFT') {
         links.add_agent = { href: `/api/v1/rosters/${id}/agents`, method: 'POST' };
-        links.transfer_captain = { href: `/api/v1/rosters/${id}/captain`, method: 'PUT' };
-        if (members.length >= 5) links.lock_in = { href: `/api/v1/rosters/${id}/lock`, method: 'POST' };
+        if (isCaptain) {
+            links.transfer_captain = { href: `/api/v1/rosters/${id}/captain`, method: 'PUT' };
+            if (members.length >= 5) links.lock_in = { href: `/api/v1/rosters/${id}/lock`, method: 'POST' };
+        }
         for (const m of members) {
             links[`remove_agent_${m.agentKey}`] = { href: `/api/v1/rosters/${id}/agents/${m.agentKey}`, method: 'DELETE' };
         }
     } else if (roster.status === 'LOCKED') {
-        links.unlock = { href: `/api/v1/rosters/${id}/unlock`, method: 'POST' };
+        if (isCaptain) {
+            links.unlock = { href: `/api/v1/rosters/${id}/unlock`, method: 'POST' };
+        }
         links.submit_match = { href: `${ANALYTICS_SERVICE}/api/v1/matches/submit`, method: 'POST' };
     } else if (roster.status === 'ARCHIVED') {
-        links.unarchive = { href: `/api/v1/rosters/${id}/unarchive`, method: 'POST' };
+        if (isCaptain) {
+            links.unarchive = { href: `/api/v1/rosters/${id}/unarchive`, method: 'POST' };
+        }
     }
     return links;
 }
@@ -193,13 +200,15 @@ export async function loadRoster() {
     const token = localStorage.getItem('jwt_token') || 'mock-jwt-token';
 
     if (ROSTER_SERVICE === 'mock') { // For mock mode (no backend)
-        currentRoster = {
-            id: "r-101",
-            captainId: "p-001",
-            mapName: "Ascent",
-            status: "DRAFT",
-            members: []
-        };
+        if (!currentRoster) {
+            currentRoster = {
+                id: "r-101",
+                captainId: "p-001",
+                mapName: "Ascent",
+                status: "DRAFT",
+                members: []
+            };
+        }
         currentRoster._links = mockServerLinks(currentRoster);
         renderRosterUI(currentRoster);
         return;
@@ -234,7 +243,49 @@ export async function loadRoster() {
     }
 }
 
+function clearRosterError() {
+    const errEl = document.getElementById('roster-error');
+    if (errEl) {
+        errEl.innerHTML = '';
+        errEl.classList.add('hidden');
+    }
+}
+
+function showRosterError(title, message) {
+    let errEl = document.getElementById('roster-error');
+    if (!errEl) {
+        const grid = document.getElementById('agents-grid');
+        if (grid && grid.parentNode) {
+            errEl = document.createElement('div');
+            errEl.id = 'roster-error';
+            grid.parentNode.insertBefore(errEl, grid);
+        }
+    }
+    if (!errEl) return;
+
+    errEl.innerHTML = '';
+    errEl.classList.remove('hidden');
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'p-3 bg-red-950/80 border border-red-500/60 rounded clip-card';
+
+    const heading = document.createElement('span');
+    heading.className = 'font-teko text-lg text-red-300 uppercase block leading-none';
+    heading.textContent = title;
+
+    const detail = document.createElement('div');
+    detail.className = 'text-xs font-mono text-gray-300 mt-1';
+    detail.textContent = message;
+
+    wrapper.appendChild(heading);
+    wrapper.appendChild(detail);
+    errEl.appendChild(wrapper);
+}
+
 export function renderRosterUI(roster, reason = 'unknown') {
+    currentRoster = roster;
+    clearRosterError();
+
     // Handle null roster state
     if (!roster) {
         const authBox = document.getElementById('auth-box');
@@ -309,6 +360,9 @@ export function renderRosterUI(roster, reason = 'unknown') {
             
             const removeLink = roster._links && roster._links[`remove_agent_${member.agentKey}`];
             const hasRemovePermission = removeLink !== undefined;
+            const isMemberCaptain = member.roleType === 'CAPTAIN'
+                || Boolean(roster.captainId && member.playerId === roster.captainId);
+            const canTransferCaptain = Boolean(roster._links && roster._links.transfer_captain) && !isMemberCaptain;
             
             grid.innerHTML += `
                 <div class="bg-valodark/90 border border-gray-700/80 rounded-lg p-3 flex items-center space-x-3 clip-card">
@@ -318,18 +372,29 @@ export function renderRosterUI(roster, reason = 'unknown') {
                         <div class="flex items-center space-x-1.5">
                             <span class="text-[10px] font-mono text-gray-500">#${member.slot}</span>
                             <h4 class="font-teko text-xl text-white truncate uppercase leading-none">${member.agentKey}</h4>
-                            ${member.roleType === 'CAPTAIN' ? '<span class="text-[9px] font-mono bg-valored text-white px-1.5 py-0.5 rounded font-black clip-tag">CAPTAIN</span>' : ''}
+                            ${isMemberCaptain ? '<span class="text-[9px] font-mono bg-valored text-white px-1.5 py-0.5 rounded font-black clip-tag">CAPTAIN</span>' : ''}
                         </div>
                         <span class="text-[10px] font-mono text-gray-400 uppercase tracking-widest block">${member.playerTag || member.playerId}</span>
                     </div>
-                    ${hasRemovePermission ? `
-                    <button onclick="removeAgent('${member.agentKey}')" class="text-gray-400 hover:text-red-500 hover:bg-red-900/20 p-1 rounded transition">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M18 6l-12 12"></path>
-                            <path d="M6 6l12 12"></path>
-                        </svg>
-                    </button>
-                    ` : ''}
+                    <div class="flex items-center space-x-1">
+                        ${canTransferCaptain ? `
+                        <button type="button"
+                                data-action="transfer-captain"
+                                data-player-id="${member.playerId}"
+                                title="Transfer captaincy to ${member.playerTag || member.playerId}"
+                                class="text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded border border-amber-500/50 text-amber-300 hover:bg-amber-500/20 hover:border-amber-400 transition">
+                            Make Captain
+                        </button>
+                        ` : ''}
+                        ${hasRemovePermission ? `
+                        <button onclick="removeAgent('${member.agentKey}')" class="text-gray-400 hover:text-red-500 hover:bg-red-900/20 p-1 rounded transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M18 6l-12 12"></path>
+                                <path d="M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                        ` : ''}
+                    </div>
                 </div>
             `;
         } else {
@@ -340,6 +405,10 @@ export function renderRosterUI(roster, reason = 'unknown') {
             `;
         }
     }
+
+    grid.querySelectorAll('[data-action="transfer-captain"]').forEach((btn) => {
+        btn.onclick = () => transferCaptain(btn.dataset.playerId);
+    });
 
     const actionsBox = document.getElementById('hateoas-actions');
     actionsBox.innerHTML = '';
@@ -417,7 +486,7 @@ window.selectAgentFromCatalog = async (agentKey) => {
             playerId,
             playerTag: `Player#00${slot}`,
             agentKey,
-            roleType: "PLAYER"
+            roleType: playerId === currentRoster.captainId ? "CAPTAIN" : "PLAYER"
         });
         currentRoster._links = mockServerLinks(currentRoster);
         renderRosterUI(currentRoster);
@@ -490,6 +559,87 @@ window.removeAgent = async (agentKey) => {
 
     loadRoster();
 };
+
+export async function transferCaptain(newCaptainId) {
+    clearRosterError();
+
+    if (!currentRoster) {
+        showRosterError('Captain Transfer Failed', 'Roster not available.');
+        return;
+    }
+
+    const transferLink = currentRoster._links && currentRoster._links.transfer_captain;
+    if (!transferLink) {
+        showRosterError('Captain Transfer Failed', 'This roster does not allow transferring captaincy right now.');
+        return;
+    }
+
+    if (!newCaptainId || !String(newCaptainId).trim()) {
+        showRosterError('Captain Transfer Failed', 'newCaptainId is required');
+        return;
+    }
+
+    if (ROSTER_SERVICE === 'mock') {
+        if (CURRENT_USER_ID.trim() === newCaptainId.trim()) {
+            showRosterError('Captain Transfer Failed', 'newCaptainId must differ from the current captain ID');
+            return;
+        }
+        const members = Array.isArray(currentRoster.members) ? currentRoster.members : [];
+        const targetMember = members.find(m => m.playerId === newCaptainId);
+        if (!targetMember) {
+            showRosterError('Captain Transfer Failed', 'New captain must be a current member of the roster');
+            return;
+        }
+        for (const m of members) {
+            m.roleType = m.playerId === newCaptainId ? 'CAPTAIN' : 'PLAYER';
+        }
+        currentRoster.captainId = newCaptainId;
+        currentRoster._links = mockServerLinks(currentRoster);
+        renderRosterUI(currentRoster);
+        return;
+    }
+
+    const token = localStorage.getItem('jwt_token') || 'mock-jwt-token';
+    const currentUserId = localStorage.getItem('user_id') || CURRENT_USER_ID;
+
+    try {
+        const res = await apiFetch(resolveHalUrl(transferLink.href), {
+            method: transferLink.method,
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Player-Id': currentUserId,
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ newCaptainId })
+        });
+
+        if (res.ok) {
+            await loadRoster();
+            return;
+        }
+
+        const errorBody = await res.text();
+        let errorMessage = `Request failed (${res.status})`;
+        try {
+            const parsed = errorBody ? JSON.parse(errorBody) : null;
+            errorMessage =
+                parsed?._embedded?.errors?.[0]?.message ||
+                parsed?.message ||
+                (errorBody && errorBody.trim()) ||
+                errorMessage;
+        } catch {
+            errorMessage = (errorBody && errorBody.trim()) || errorMessage;
+        }
+        showRosterError('Captain Transfer Failed', errorMessage);
+    } catch (e) {
+        console.error('Captain transfer failed:', e);
+        showRosterError('Captain Transfer Failed', e.message || 'Unknown error');
+    }
+}
+
+if (typeof window !== 'undefined') {
+    window.transferCaptain = transferCaptain;
+}
 
 async function executeHalAction(link) {
     const token = localStorage.getItem('jwt_token') || 'mock-jwt-token';
