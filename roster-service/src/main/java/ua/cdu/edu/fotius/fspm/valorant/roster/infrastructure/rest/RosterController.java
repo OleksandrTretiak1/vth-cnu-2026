@@ -191,13 +191,6 @@ public class RosterController {
             @Header("X-Player-Id") @NotBlank String currentUserId,
             @Valid @Body TransferCaptainRequest req) {
         log.info("PUT /rosters/{}/captain - currentCaptain={}, newCaptain={}", id, currentUserId, req.newCaptainId());
-        if (currentUserId.trim().equals(req.newCaptainId().trim())) {
-            log.warn("PUT /rosters/{}/captain - self-transfer attempted: {}", id, currentUserId);
-            return HttpResponse.badRequest(new ErrorDto(
-                "SELF_CAPTAIN_TRANSFER",
-                "newCaptainId must differ from the current captain ID"
-            ));
-        }
         rosterService.transferCaptain(new RosterId(id), new PlayerId(currentUserId), new PlayerId(req.newCaptainId()));
         log.info("PUT /rosters/{}/captain - captain transferred to {}", id, req.newCaptainId());
         return HttpResponse.ok();
@@ -254,6 +247,9 @@ public class RosterController {
             status = HttpStatus.CONFLICT;
             log.warn("Domain error (conflict): {} - {}", ex.getCode(), ex.getMessage());
         } else if (ex.getCode().startsWith("ROSTER_ALREADY_ARCHIVED")) {
+            status = HttpStatus.CONFLICT;
+            log.warn("Domain error (conflict): {} - {}", ex.getCode(), ex.getMessage());
+        } else if (ex.getCode().startsWith("ROSTER_NOT_IN_DRAFT")) {
             status = HttpStatus.CONFLICT;
             log.warn("Domain error (conflict): {} - {}", ex.getCode(), ex.getMessage());
         } else {

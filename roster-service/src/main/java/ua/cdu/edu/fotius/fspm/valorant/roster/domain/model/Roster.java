@@ -70,6 +70,10 @@ public class Roster {
         ensureCaptain(actorId);
         ensureDraftState("transfer captain");
 
+        if (actorId.equals(newCaptainId)) {
+            throw new DomainException("SELF_CAPTAIN_TRANSFER", "newCaptainId must differ from the current captain ID");
+        }
+
         RosterMember newCaptainMember = members.stream()
             .filter(m -> m.getPlayerId().equals(newCaptainId))
             .findFirst()
